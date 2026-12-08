@@ -1,0 +1,14 @@
+# Compiled Files
+/target/*
+/target/criterion/data
+
+# Generated Files
+Cargo.lock
+Cargo.toml.orig
+
+# IDE/Editor specific files
+/.vscode/
+.idea/
+
+# Dependency directories
+/vendor/

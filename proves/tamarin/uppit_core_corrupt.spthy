@@ -1,0 +1,254 @@
+/*
+ * UPPIT-SSO -- minimal corrupt-user registration guard theory
+ *
+ * Independent artifact; the existing core is unchanged.  This is a finite
+ * state-machine projection of R1--R5 plus separate RP acceptance, not a
+ * proof of the paper's cryptographic terms.
+ *
+ * Exact scope and bounds
+ * ----------------------
+ * One honest user $u1, one explicitly corrupt user $u2 and one honest target
+ * RP are joined in Setup with fixed puid/ppid bindings.  There are at most
+ * three R1 initializations (linear budget 3 -> 2 -> 1 -> empty).  Honest and
+ * corrupt users choose a fresh ka2 in their own R3 rule.  The corrupt user
+ * can additionally repeat its exact request once through a linear choice
+ * state.  These bounds permit the honest two-account trace, a real duplicate
+ * submission and a fresh third submission.  No unbounded or multi-RP theorem
+ * is claimed.
+ *
+ * a1(ka1), aid(ka1,ka2) and ppa(ka1,ka2) abstract aid1, aid and ppaid.
+ * Group algebra, collision resistance and nonzero exponents are interface
+ * assumptions.  User/RP/IdP channels and the abstract consistency/zk check
+ * are linear authenticated facets; there is no network-injection model.
+ * R2/R3 delivery is abstracted as an atomic read-and-reproduce of matching
+ * linear M_tmpAcc state; RegRPVerify still consumes that same R1 state.
+ * The corrupt user cannot choose arbitrary old Dolev--Yao terms, malformed
+ * blinded values, another uid/puid or a foreign bucket.  It can choose its
+ * own fresh ka2 and replay the whole request, which is sufficient to make
+ * the IdP's duplicate guard non-vacuous.
+ *
+ * RegToken is the ideal authenticated IdP-issuance interface: a linear fact
+ * produced only by IdP acceptance, never In/Out, exactly matched to R1 state
+ * by RegRPVerify.  Concrete signatures, masking, zk and EUF-CMA are not proved.
+ * AccountUsable is RP registration acceptance under that interface.
+ *
+ * Every IdP outcome emits RegAttempt.  Only acceptances emit IdPAccept,
+ * RegIssue and AccAdd.  Duplicate membership failures at counters 1 and 2
+ * and a fresh attempt at counter 2 have explicit RegReject transitions that
+ * preserve M_PP.  M_PP is one linear atomic bucket state containing counter
+ * and ordered account slots ('1',p1,'nil') / ('2',p1,p2); order has no set
+ * semantics.  Raw fields in actions are ghost proof data, not messages.
+ */
+
+theory uppit_core_corrupt
+begin
+
+functions: puid/1, a1/1, aid/2, ppa/2
+
+restriction neq:
+  "All x y #i. Neq(x,y) @ i ==> not(x = y)"
+
+restriction unique_setup:
+  "All #i #j. SetupDone() @ i & SetupDone() @ j ==> #i = #j"
+
+restriction unique_first_registration:
+  "All uid pu ppid #i #j.
+     RegFirst(uid, pu, ppid) @ i & RegFirst(uid, pu, ppid) @ j ==> #i = #j"
+
+/* Setup abstracts Join: fixed own-user bindings and one honest RP bucket. */
+rule Setup:
+  [ ]
+  --[ SetupDone() ]->
+  [ !MUser($u1, puid($u1)), !HonestUser($u1, puid($u1)),
+    !MUser($u2, puid($u2)), !CorruptUser($u2, puid($u2)),
+    !RPCert($rp1, 'ppid', '2'), RegBudget($rp1, '3') ]
+
+/* R1/R2 with explicit finite initial-round budget. */
+rule RegRInit_3:
+  [ !RPCert(rid, ppid, tau), RegBudget(rid, '3'), Fr(~ka1) ]
+  --[ RegRInit(rid, ppid, a1(~ka1)) ]->
+  [ RegBudget(rid, '2'), M_tmpAcc(rid, a1(~ka1), ~ka1) ]
+
+rule RegRInit_2:
+  [ !RPCert(rid, ppid, tau), RegBudget(rid, '2'), Fr(~ka1) ]
+  --[ RegRInit(rid, ppid, a1(~ka1)) ]->
+  [ RegBudget(rid, '1'), M_tmpAcc(rid, a1(~ka1), ~ka1) ]
+
+rule RegRInit_1:
+  [ !RPCert(rid, ppid, tau), RegBudget(rid, '1'), Fr(~ka1) ]
+  --[ RegRInit(rid, ppid, a1(~ka1)) ]->
+  [ M_tmpAcc(rid, a1(~ka1), ~ka1) ]
+
+/* R3 user-side computation. */
+rule RegUserHonest:
+  [ !HonestUser($u1, pu), !RPCert(rid, ppid, tau),
+    M_tmpAcc(rid, a1(ka1), ka1), Fr(~ka2) ]
+  --[ UserRegComputed($u1, 'honest', rid, pu, ppid, ppa(ka1,~ka2)) ]->
+  [ M_tmpAcc(rid, a1(ka1), ka1),
+    UserRegReq($u1, 'honest', rid, pu, ppid,
+               a1(ka1), ka1, ~ka2, aid(ka1,~ka2), ppa(ka1,~ka2)) ]
+
+rule RegUserCorruptChoose:
+  [ !CorruptUser($u2, pu), !RPCert(rid, ppid, tau),
+    M_tmpAcc(rid, a1(ka1), ka1), Fr(~ka2) ]
+  --[ UserRegComputed($u2, 'corrupt', rid, pu, ppid, ppa(ka1,~ka2)) ]->
+  [ M_tmpAcc(rid, a1(ka1), ka1),
+    CorruptRegChoice($u2, rid, pu, ppid,
+                     a1(ka1), ka1, ~ka2, aid(ka1,~ka2), ppa(ka1,~ka2)),
+    UserRegReq($u2, 'corrupt', rid, pu, ppid,
+               a1(ka1), ka1, ~ka2, aid(ka1,~ka2), ppa(ka1,~ka2)) ]
+
+rule RegUserCorruptRepeat:
+  [ CorruptRegChoice($u2, rid, pu, ppid,
+                     a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)) ]
+  --[ UserRegRepeated($u2, rid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ UserRegReq($u2, 'corrupt', rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)) ]
+
+/* R3/R4/R5 IdP acceptance, 0 -> 1. */
+rule RegIdPFirst:
+  [ !MUser(uid, pu), !RPCert(rid, ppid, tau),
+    UserRegReq(uid, role, rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)) ]
+  --[ RegAttempt(uid, role, rid, pu, ppid, ppa(ka1,ka2)),
+      RegFirst(uid, pu, ppid), IdPAccept(uid, pu, ppid, ppa(ka1,ka2)),
+      Counter(uid, pu, ppid, '1'), AccAdd(pu, ppid, ppa(ka1,ka2)),
+      RegIssue(uid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP(uid, pu, ppid, '1', ppa(ka1,ka2), 'nil'),
+    RegToken(uid, pu, rid, ppid, a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)) ]
+
+/* R3/R4/R5 IdP acceptance, 1 -> 2, with the actual membership guard. */
+rule RegIdPSecond:
+  [ !MUser(uid, pu), !RPCert(rid, ppid, tau),
+    UserRegReq(uid, role, rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2))[no_precomp],
+    M_PP(uid, pu, ppid, '1', ppaid_old, 'nil')[no_precomp] ]
+  --[ RegAttempt(uid, role, rid, pu, ppid, ppa(ka1,ka2)),
+      RegSecond(uid, pu, ppid), Neq(ppaid_old, ppa(ka1,ka2)),
+      IdPAccept(uid, pu, ppid, ppa(ka1,ka2)),
+      Counter(uid, pu, ppid, '2'), AccAdd(pu, ppid, ppa(ka1,ka2)),
+      RegIssue(uid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP(uid, pu, ppid, '2', ppaid_old, ppa(ka1,ka2)),
+    RegToken(uid, pu, rid, ppid, a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)) ]
+
+/* Rejected duplicate at counter 1. */
+rule RegIdPDuplicateRejectOne:
+  [ !MUser(uid, pu), !RPCert(rid, ppid, tau),
+    UserRegReq(uid, role, rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2))[no_precomp],
+    M_PP(uid, pu, ppid, '1', ppa(ka1,ka2), 'nil')[no_precomp] ]
+  --[ RegAttempt(uid, role, rid, pu, ppid, ppa(ka1,ka2)),
+      RegRejectDuplicate(uid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP(uid, pu, ppid, '1', ppa(ka1,ka2), 'nil') ]
+
+/* Rejected duplicate at counter 2 (left or right account slot). */
+rule RegIdPDuplicateRejectTwoLeft:
+  [ !MUser(uid, pu), !RPCert(rid, ppid, tau),
+    UserRegReq(uid, role, rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2))[no_precomp],
+    M_PP(uid, pu, ppid, '2', ppa(ka1,ka2), ppaid_other)[no_precomp] ]
+  --[ RegAttempt(uid, role, rid, pu, ppid, ppa(ka1,ka2)),
+      RegRejectDuplicate(uid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP(uid, pu, ppid, '2', ppa(ka1,ka2), ppaid_other) ]
+
+rule RegIdPDuplicateRejectTwoRight:
+  [ !MUser(uid, pu), !RPCert(rid, ppid, tau),
+    UserRegReq(uid, role, rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2))[no_precomp],
+    M_PP(uid, pu, ppid, '2', ppaid_other, ppa(ka1,ka2))[no_precomp] ]
+  --[ RegAttempt(uid, role, rid, pu, ppid, ppa(ka1,ka2)),
+      RegRejectDuplicate(uid, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP(uid, pu, ppid, '2', ppaid_other, ppa(ka1,ka2)) ]
+
+/* At tau=2 the IdP compares a fresh submitted ppaid with both stored
+ * accounts and executes its quota rejection.  There is no accepting 2->3. */
+rule RegIdPQuotaRejectCorrupt:
+  [ !MUser($u2, pu), !RPCert(rid, ppid, tau),
+    UserRegReq($u2, 'corrupt', rid, pu, ppid,
+               a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2))[no_precomp],
+    M_PP($u2, pu, ppid, '2', ppaid_old1, ppaid_old2)[no_precomp] ]
+  --[ RegAttempt($u2, 'corrupt', rid, pu, ppid, ppa(ka1,ka2)),
+      Neq(ppaid_old1, ppa(ka1,ka2)), Neq(ppaid_old2, ppa(ka1,ka2)),
+      RegRejectQuota($u2, pu, ppid, ppa(ka1,ka2)) ]->
+  [ M_PP($u2, pu, ppid, '2', ppaid_old1, ppaid_old2) ]
+
+/* Separate R6/R7 acceptance under the ideal linear-token interface. */
+rule RegRPVerify:
+  [ RegToken(uid, pu, rid, ppid, a1(ka1), ka1, ka2, aid(ka1,ka2), ppa(ka1,ka2)),
+    !RPCert(rid, ppid, tau), M_tmpAcc(rid, a1(ka1), ka1) ]
+  --[ RegAccept(uid, pu, rid, ppid, ppa(ka1,ka2), aid(ka1,ka2)),
+      AccountUsable(uid, pu, ppid, ppa(ka1,ka2), rid, aid(ka1,ka2)) ]->
+  [ M_Acc(uid, pu, rid, ppid, aid(ka1,ka2)) ]
+
+/* Lemma inventory. */
+lemma rp_accept_auth:
+  "All uid pu ppid ppaid rid account #i.
+     AccountUsable(uid, pu, ppid, ppaid, rid, account) @ i
+     ==> (Ex #j. RegIssue(uid, pu, ppid, ppaid) @ j & j < i)"
+
+lemma issue_has_attempt:
+  "All uid pu ppid ppaid #i.
+     RegIssue(uid, pu, ppid, ppaid) @ i
+     ==> (Ex role rid. RegAttempt(uid, role, rid, pu, ppid, ppaid) @ i)"
+
+lemma unique_ppaid:
+  "All uid pu ppid p1 p2 #i #j.
+     RegFirst(uid, pu, ppid) @ i & IdPAccept(uid, pu, ppid, p1) @ i
+     & RegSecond(uid, pu, ppid) @ j & IdPAccept(uid, pu, ppid, p2) @ j
+     & Neq(p1,p2) @ j & i < j ==> not (p1 = p2)"
+
+lemma threshold_idp_no_third:
+  "All uid pu ppid ppaid #i.
+     IdPAccept(uid, pu, ppid, ppaid) @ i
+     ==> (Ex c. Counter(uid, pu, ppid, c) @ i
+                & AccAdd(pu, ppid, ppaid) @ i & (c = '1' | c = '2'))"
+
+lemma threshold_rp_no_third [reuse]:
+  "All uid pu ppid ppaid rid account #k.
+     AccountUsable(uid, pu, ppid, ppaid, rid, account) @ k
+     ==> (Ex c #j. RegIssue(uid, pu, ppid, ppaid) @ j
+                  & Counter(uid, pu, ppid, c) @ j & j < k
+                  & (c = '1' | c = '2'))"
+
+lemma counter_bound:
+  "All uid pu ppid c #i.
+     Counter(uid, pu, ppid, c) @ i ==> c = '1' | c = '2'"
+
+lemma counter_acc_sync:
+  "All pu ppid ppaid #j.
+     AccAdd(pu, ppid, ppaid) @ j
+     ==> (Ex uid c #i. Counter(uid, pu, ppid, c) @ i & #i = #j)"
+
+lemma account_invariant_one:
+  "All uid pu ppid #i.
+     Counter(uid, pu, ppid, '1') @ i
+     ==> (Ex p1 #j1. AccAdd(pu, ppid, p1) @ j1 & (j1 < i | #j1 = #i))"
+
+lemma account_invariant:
+  "All uid pu ppid #i.
+     Counter(uid, pu, ppid, '2') @ i
+     ==> (Ex p1 p2 #j1 #j2. AccAdd(pu, ppid, p1) @ j1
+            & AccAdd(pu, ppid, p2) @ j2 & not (#j1 = #j2)
+            & j1 < i & (j2 < i | #j2 = #i))"
+
+lemma two_accounts_reachable: exists-trace
+  "Ex uid pu ppid p1 p2 #i #j.
+     RegFirst(uid, pu, ppid) @ i & AccAdd(pu, ppid, p1) @ i
+     & RegSecond(uid, pu, ppid) @ j & Counter(uid, pu, ppid, '2') @ j
+     & AccAdd(pu, ppid, p2) @ j & i < j"
+
+lemma honest_two_accounts_reachable: exists-trace
+  "Ex uid pu ppid p1 p2 rid1 rid2 #i #j.
+     RegFirst(uid, pu, ppid) @ i & AccAdd(pu, ppid, p1) @ i
+     & RegAttempt(uid, 'honest', rid1, pu, ppid, p1) @ i
+     & RegSecond(uid, pu, ppid) @ j & Counter(uid, pu, ppid, '2') @ j
+     & AccAdd(pu, ppid, p2) @ j
+     & RegAttempt(uid, 'honest', rid2, pu, ppid, p2) @ j & i < j"
+
+lemma rejected_duplicate_reachable: exists-trace
+  "Ex uid pu ppid ppaid rid #i #r.
+     AccAdd(pu, ppid, ppaid) @ i
+     & RegAttempt(uid, 'corrupt', rid, pu, ppid, ppaid) @ r
+     & RegRejectDuplicate(uid, pu, ppid, ppaid) @ r & i < r"
+
+end

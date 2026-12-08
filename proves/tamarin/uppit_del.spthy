@@ -1,0 +1,202 @@
+theory uppit_del
+begin
+
+/*
+  UPPIT-SSO -- account deletion, STATE-MACHINE HALF (SPEC.md section 3.4,
+  fix F4).
+
+  This file is the state projection of the same deletion protocol as
+  uppit_del_auth.spthy.  It keeps every state transition of DUpd_IdP /
+  DUpd_RP / DUpd2_IdP but treats the cryptographic payload (the masked tuple
+  m, k_ri, the RP MAC) as opaque values.  The cryptographic content, including
+  the k_ri equality h(ppid^theta) = h(puid~^kr) and the MAC check, lives in
+  uppit_del_auth.spthy.
+
+  What is kept here (the object the state lemmas talk about):
+    * one honest IdP, one honest RP, one user;
+    * M_UserPP(puid) bucket with ppid entries and counter ctr in {'1','2'};
+    * M_UserAcc(ppid) accounts: Acc (live) and Pend (deletion pending);
+    * RP M_Acc state: RAccIdle / RAccActive (SUpd_RP/SVf_RP abstracted);
+    * DUpd_IdP: Acc -> Pend, emitting an opaque tuple m;
+    * DUpd_RP: consumes the RP account and returns DelOk(m) -- the abstract
+      form of "the RP accepted this exact tuple and produced its MAC";
+    * DUpd2_IdP: consumes Pend + DelOk(m) and applies the F4 counter/removal
+      update.
+  What is NOT here:
+    * the DH masked tuple, k_ri, hashing and the MAC.  DelOk(m) is the
+      projection of the MAC check: in uppit_del_auth.spthy the same step is
+      In(h(<k_ri,h(m)>)), which forces the same tuple m and the same key.
+    * the SSO acceptance needed for del_no_auth; that lemma is proved with
+      the SSO rules in uppit_del_auth.spthy.
+
+  Because DelOk(m) is only produced by DUpd_RP and is consumed by DUpd2_IdP
+  with the *same* m, the state half preserves the protocol's ordering
+  "RP removes the account before the IdP decrements the counter".  No state
+  lemma below depends on a cryptographic fact that is only constrained in the
+  auth half; conversely, del_auth/del_no_auth in the auth half do not use the
+  counter facts of this file (they use Acc/Pend/RAcc facts, which the auth
+  half creates itself).
+
+  Bounds: at most 2 accounts per ppid (ctr in {'1','2'}, tau='2'); one RP
+  (one ppid per user); two RegToken, two SessToken, one ProbeToken; one
+  Setup.  Deletions are bounded by the number of accounts.
+*/
+
+restriction one_setup:
+  "All s1 s2 #i #j. SetupDone(s1) @ i & SetupDone(s2) @ j ==> s1 = s2"
+
+/* ------------------------------------------------------------------ */
+/* Setup                                                              */
+/* ------------------------------------------------------------------ */
+
+rule Setup:
+  [ Fr(~u), Fr(~r) ]
+  --[ SetupDone(~u) ]->
+  [ !User(~u), !RP(~r),
+    BucketEmpty(~u),
+    RegToken(), RegToken(),
+    SessToken(), SessToken(),
+    ProbeToken() ]
+
+/* ------------------------------------------------------------------ */
+/* Registration (RUpd_IdP + RUpd_RP, atomic; ppid is the per-RP pairwise
+   pseudonym, opaque in this projection).                              */
+/* ------------------------------------------------------------------ */
+
+rule Reg_First:
+  [ !User(puid), BucketEmpty(puid), RegToken(),
+    Fr(~ppid), Fr(~ppaid), Fr(~aid), Fr(~ka) ]
+  --[ RegNew(puid, ~ppid, ~ppaid, ~aid) ]->
+  [ BucketLive(puid),
+    PP(puid, ~ppid, '1', '2'),
+    Acc(puid, ~ppid, ~ppaid),
+    RAccIdle(~aid, ~ka),
+    Out(~aid), Out(~ppid) ]
+
+rule Reg_Add:
+  [ !User(puid), BucketLive(puid), PP(puid, ppid, '1', '2'), RegToken(),
+    Fr(~ppaid), Fr(~aid), Fr(~ka) ]
+  --[ RegAdd(puid, ppid, ~ppaid, ~aid) ]->
+  [ PP(puid, ppid, '2', '2'),
+    Acc(puid, ppid, ~ppaid),
+    RAccIdle(~aid, ~ka),
+    Out(~aid) ]
+
+/* SUpd_RP: open a session (xi fresh).  The SSO acceptance itself is in the
+   auth half. */
+rule Sess_Start:
+  [ RAccIdle(aid, ka), SessToken(), Fr(~xi) ]
+  --[ SessStart(aid) ]->
+  [ RAccActive(aid, ka, ~xi) ]
+
+/* ------------------------------------------------------------------ */
+/* DUpd_IdP: live account -> deletion-pending, opaque m and k_ri.     */
+/* ------------------------------------------------------------------ */
+
+rule Del1_IdP_Pending:
+  [ Acc(puid, ppid, ppaid), PP(puid, ppid, ctr, tau),
+    In(ppsid), Fr(~mp), Fr(~kri) ]
+  --[ DelPending(puid, ppid, ppaid) ]->
+  [ Pend(puid, ppid, ppaid, ppsid, ~mp, ~kri),
+    PP(puid, ppid, ctr, tau),
+    Out(~mp) ]
+
+/* DUpd_RP: the RP removes its account and returns the abstract
+   authorisation token DelOk(m) for exactly the tuple m it received. */
+rule Del2_RP_Accept:
+  [ RAccActive(aid, ka, xi), In(mp) ]
+  --[ DelRP(aid) ]->
+  [ DelOk(mp) ]
+
+/* ------------------------------------------------------------------ */
+/* DUpd2_IdP (F4): ctr 2 -> 1 keeps the ppid entry.                   */
+/* ------------------------------------------------------------------ */
+
+rule Del3_IdP_Verify_Keep:
+  [ Pend(puid, ppid, ppaid, ppsid, mp, kri),
+    DelOk(mp),
+    PP(puid, ppid, '2', tau) ]
+  --[ CtrBefore(puid, ppid, '2'),
+      CtrAfter(puid, ppid, '1'),
+      DelDone(puid, ppid, ppaid) ]->
+  [ PP(puid, ppid, '1', tau) ]
+
+/* DUpd2_IdP (F4): ctr 1 -> 0 drops the ppid entry and, because the bucket
+   is empty, the puid entry. */
+rule Del3_IdP_Verify_Last:
+  [ Pend(puid, ppid, ppaid, ppsid, mp, kri),
+    DelOk(mp),
+    PP(puid, ppid, '1', tau),
+    BucketLive(puid) ]
+  --[ CtrBefore(puid, ppid, '1'),
+      CtrAfter(puid, ppid, '0'),
+      DelDone(puid, ppid, ppaid),
+      DelLast(puid, ppid),
+      DelBucketEmpty(puid) ]->
+  [ NoBucket(puid) ]
+
+/* ------------------------------------------------------------------ */
+/* One-shot state observation.                                        */
+/* ------------------------------------------------------------------ */
+
+rule Probe_Account:
+  [ Acc(puid, ppid, ppaid), ProbeToken() ]
+  --[ HasAccount(puid, ppid, ppaid) ]->
+  [ Acc(puid, ppid, ppaid) ]
+
+/* ================================================================== */
+/* Lemmas                                                             */
+/* ================================================================== */
+
+/* I6: the counter after DUpd2 is exactly the old counter minus one. */
+lemma del_counter:
+  "All puid ppid c c2 #i.
+     CtrBefore(puid, ppid, c) @ i & CtrAfter(puid, ppid, c2) @ i
+   ==> (c = '2' & c2 = '1') | (c = '1' & c2 = '0')"
+
+lemma del_counter_changes:
+  "All puid ppid c c2 #i.
+     CtrBefore(puid, ppid, c) @ i & CtrAfter(puid, ppid, c2) @ i
+   ==> not (c = c2)"
+
+/* After a successful DUpd2 the (ppid,ppaid) account is gone from the IdP
+   state.  A fresh registration cannot recreate the same ppaid (fresh
+   ppaid per registration), so this is unconditional. */
+lemma del_removes_account:
+  "All puid ppid ppaid #i #j.
+     DelDone(puid, ppid, ppaid) @ i & HasAccount(puid, ppid, ppaid) @ j
+   ==> not (i < j)"
+
+/* If it was the last account under ppid, no account state for ppid remains
+   (the ppid entry and the empty puid bucket are dropped). */
+lemma del_removes_last:
+  "All puid ppid ppaid #i #j.
+     DelLast(puid, ppid) @ i & HasAccount(puid, ppid, ppaid) @ j
+   ==> not (i < j)"
+
+/* ================================================================== */
+/* Executability (EXEC)                                               */
+/* ================================================================== */
+
+lemma del_exec_onetrace: exists-trace
+  "Ex puid ppid ppaid aid #i #j #k #l #m.
+     RegNew(puid, ppid, ppaid, aid) @ i
+   & SessStart(aid) @ j
+   & DelPending(puid, ppid, ppaid) @ k
+   & DelRP(aid) @ l
+   & DelDone(puid, ppid, ppaid) @ m
+   & i < j & j < k & k < l & l < m"
+
+lemma del_exec_keep: exists-trace
+  "Ex puid ppid ppaid aid #i #j.
+     RegAdd(puid, ppid, ppaid, aid) @ i
+   & CtrBefore(puid, ppid, '2') @ j
+   & CtrAfter(puid, ppid, '1') @ j"
+
+lemma del_exec_last: exists-trace
+  "Ex puid ppid ppaid #i.
+     DelLast(puid, ppid) @ i
+   & DelBucketEmpty(puid) @ i
+   & DelDone(puid, ppid, ppaid) @ i"
+
+end

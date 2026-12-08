@@ -1,0 +1,233 @@
+theory uppit_mig
+begin
+
+/*
+  UPPIT-SSO -- user key migration, MReq_User / MUpd_IdP (SPEC.md section 3.5,
+  fixes F1/F2/F3).
+
+  Status: symbolic, stateful, Dolev-Yao, bounded.  Every lemma below is
+  machine-checked by tamarin-prover 1.12.0; literal summary lines are in
+  RESULTS_del_mig.md.
+
+  Threat model (SPEC section 4.6): HIdP = true, one HRP-set of two RPs, one
+  CUser.  The adversary is the migrating (corrupt) user: it knows ku, chooses
+  the new key ku* (the model samples it fresh, which is the honest case and the
+  only case in which "migration" is not a no-op) and, crucially, it supplies
+  the whole migration MAP
+
+      (ppid_acc, ppid*_acc, ppaid_acc, ppaid*_acc)
+
+  to the IdP.  This is exactly MUpd_IdP's input (user_migration.tex / M1).  The
+  IdP cannot recompute ppid* = prid^{ku*} or ppaid* = aid^{ku*} because it knows
+  neither ku* nor prid nor aid, so the map is untrusted.  Two families of rules
+  model the two cases of the oracles in migOracles.tex:
+
+    Mig_Arb_*   the map is adversary-chosen  (O MUpd_HIdP with uid in CUser).
+    Mig_Der_*   the map is the honest derivation
+                ppid* = prid^{ku*}, ppaid* = aid^{ku*}
+                (O MInit_HUser followed by O MUpd_HIdP), tagged DerivedPair.
+
+  IdP state (M_UserPP bucket for one user):
+    UserState(puid, ku)       -- M_User entry plus the user's key ku.  Linear
+                                 because MUpd replaces both puid and ku.
+    BucketTwo(puid, q1, q2)   -- M_UserPP(puid) with exactly two ppid keys.
+    PP(puid, q, ctr, tau)     -- one M_UserPP(puid) ppid entry (ctr in {'1'}).
+    Acc(puid, q, ppaid, aid)  -- one M_UserAcc(ppid) account.  "aid" is a ghost
+                                 label for the RP-side account identity; SPEC
+                                 section 3.5 fixes that aid is unchanged by a
+                                 user-key migration, so it is carried along.
+    ProbeToken()              -- BOUND-PROBE: one state observation.
+    MigToken() x2             -- BOUND-MIG: at most two migrations.
+
+  Bounds (explicit, all needed for termination):
+    BOUND-ACC2   exactly two accounts, one per ppid, at two distinct RPs.
+                 Therefore the old ppids are distinct by construction, and the
+                 only way two migrated accounts can share a ppid is for the
+                 adversary to choose colliding ppid* values -- exactly the F1
+                 attack surface.
+    BOUND-CTR    ctr = '1' per ppid entry (one account per RP).  The threshold
+                 multi-account-per-RP case is covered by uppit_del.
+    BOUND-MIG    two MigToken() facts => at most two migrations per trace.
+    BOUND-PROBE  one ProbeToken() fact => at most one state observation.
+
+  Abstraction: the RP-side migration handling (HUpd in
+  detail_protocol_migration.tex) is not modelled.  SPEC section 3.5 states
+  that the RP-side state is invariant (aid unchanged) and the task scopes this
+  file to MReq_User / MUpd_IdP.  The ghost "aid" label in Acc records the
+  invariant that the same account is moved.
+*/
+
+builtins: hashing, diffie-hellman
+
+restriction neq:
+  "All x y #i. Neq(x, y) @ i ==> not (x = y)"
+
+/* BOUND-SETUP: exactly one Setup instance per trace.  Without this the
+   backward search can add arbitrarily many independent users/RPs, which is
+   both unfaithful to Exp^DEL/Exp^MIG (one user, one RP set) and a source of
+   non-termination. */
+restriction one_setup:
+  "All s1 s2 #i #j. SetupDone(s1) @ i & SetupDone(s2) @ j ==> s1 = s2"
+
+/* ------------------------------------------------------------------ */
+/* Initial state: one user with one account at RP1 and one at RP2.     */
+/* ------------------------------------------------------------------ */
+
+/* The initial bucket is an opaque, consistent snapshot: q_i, a_i, id_i are
+   fresh values.  MUpd_IdP only uses the old pairs as opaque keys, so their
+   exact DH derivation is irrelevant to the migration lemmas; keeping them
+   opaque also keeps Setup free of multi-variable exponent products (Tamarin
+   multiplication restriction) and keeps the search small.  The derived rule
+   below still computes the NEW values from prid and k_u*. */
+rule Setup:
+  [ Fr(~ku), Fr(~kr1), Fr(~kr2),
+    Fr(~q1), Fr(~q2), Fr(~a1), Fr(~a2), Fr(~aid1), Fr(~aid2) ]
+  --[ SetupDone(~ku) ]->
+  [ UserState('g'^~ku, ~ku),
+    BucketTwo('g'^~ku, ~q1, ~q2),
+    PP('g'^~ku, ~q1, '1', '2'), Acc('g'^~ku, ~q1, ~a1, ~aid1),
+    PP('g'^~ku, ~q2, '1', '2'), Acc('g'^~ku, ~q2, ~a2, ~aid2),
+    !RP1('g'^~kr1, ~kr1), !RP2('g'^~kr2, ~kr2),
+    Out('g'^~ku), Out(~ku), Out('g'^~kr1), Out('g'^~kr2),
+    Out(<~q1, ~a1, ~aid1>), Out(<~q2, ~a2, ~aid2>),
+    MigToken(), MigToken(), ProbeToken() ]
+
+/* ------------------------------------------------------------------ */
+/* MUpd_IdP with an adversary-chosen map (CUser).                     */
+/* F3: a single atomic replacement of the whole bucket; F1: Neq(p1,p2).*/
+/* ------------------------------------------------------------------ */
+
+rule Mig_Arb_Two:
+  let puidstar = 'g'^~kustar
+  in
+  [ UserState(puid, ku),
+    BucketTwo(puid, q1, q2),
+    PP(puid, q1, '1', t1), Acc(puid, q1, a1, id1),
+    PP(puid, q2, '1', t2), Acc(puid, q2, a2, id2),
+    MigToken(), Fr(~kustar),
+    In(<p1, b1, p2, b2>) ]
+  --[ Neq(<p1, b1>, <p2, b2>),
+      MigAccount(puid, id1), MigAccount(puid, id2),
+      MigDone(puidstar, p1, b1, id1), MigDone(puidstar, p2, b2, id2),
+      MigOldGone(puid), MigKey(puidstar, ~kustar) ]->
+  [ UserState(puidstar, ~kustar),
+    BucketTwo(puidstar, p1, p2),
+    PP(puidstar, p1, '1', t1), Acc(puidstar, p1, b1, id1),
+    PP(puidstar, p2, '1', t2), Acc(puidstar, p2, b2, id2) ]
+
+/* ------------------------------------------------------------------ */
+/* MUpd_IdP with the honest derivation (MInit_HUser).                 */
+/* ------------------------------------------------------------------ */
+
+rule Mig_Der_Two:
+  let puidstar = 'g'^~kustar
+      p1 = prid1^~kustar
+      b1 = id1^~kustar
+      p2 = prid2^~kustar
+      b2 = id2^~kustar
+  in
+  [ UserState(puid, ku),
+    BucketTwo(puid, q1, q2),
+    PP(puid, q1, '1', t1), Acc(puid, q1, a1, id1),
+    PP(puid, q2, '1', t2), Acc(puid, q2, a2, id2),
+    !RP1(prid1, kr1), !RP2(prid2, kr2),
+    MigToken(), Fr(~kustar) ]
+  --[ Neq(<p1, b1>, <p2, b2>),
+      DerivedPair(puidstar, prid1, id1, p1, b1, ~kustar),
+      DerivedPair(puidstar, prid2, id2, p2, b2, ~kustar),
+      MigAccount(puid, id1), MigAccount(puid, id2),
+      MigDone(puidstar, p1, b1, id1), MigDone(puidstar, p2, b2, id2),
+      MigOldGone(puid), MigKey(puidstar, ~kustar) ]->
+  [ UserState(puidstar, ~kustar),
+    BucketTwo(puidstar, p1, p2),
+    PP(puidstar, p1, '1', t1), Acc(puidstar, p1, b1, id1),
+    PP(puidstar, p2, '1', t2), Acc(puidstar, p2, b2, id2) ]
+
+/* ------------------------------------------------------------------ */
+/* State observation (BOUND-PROBE).                                   */
+/* ------------------------------------------------------------------ */
+
+rule Probe_Account:
+  [ Acc(puid, q, a, id), ProbeToken() ]
+  --[ HasAccount(puid, q, a, id) ]->
+  [ Acc(puid, q, a, id) ]
+
+/* ================================================================== */
+/* Lemmas                                                             */
+/* ================================================================== */
+
+/* 1. mig_unique: two *distinct* migrated accounts never end up under the
+      same ppid in the new bucket.  This is the non-vacuous F1 check: the
+      restriction neq above is the ppid-inequality over distinct accounts.
+      (Vacuity of the paper's shadowed check is demonstrated separately in
+      uppit_mig_paperbug.spthy / uppit_mig_paircheck.spthy.) */
+lemma mig_unique:
+  "All puid p1 p2 b1 b2 id1 id2 #i #j.
+     MigDone(puid, p1, b1, id1) @ i
+   & MigDone(puid, p2, b2, id2) @ j
+   & not (id1 = id2)
+   ==> not (p1 = p2)"
+
+/* 2. mig_old_gone: after the migration the old puid has no account state.
+      The probe can be placed anywhere in the trace; it never observes an
+      account under the old puid after MigOldGone. */
+lemma mig_old_gone:
+  "All puid q a id #i #j.
+     MigOldGone(puid) @ i & HasAccount(puid, q, a, id) @ j
+   ==> not (i < j)"
+
+/* 3. mig_new_consistent (honest MInit path): every honestly derived
+      migration installs exactly the pair that Mig_Der_Two computed from
+      prid and the new key k_u*, under the new bucket puid*, for the same
+      underlying aid.  The algebraic content p = prid^{k_u*},
+      b = aid^{k_u*} is by construction of Mig_Der_Two; Tamarin forbids
+      reducible function symbols (^) in lemma formulas, so the lemma states
+      the observable agreement instead (the derivation action and the
+      installed entry carry the same terms). */
+lemma mig_new_consistent:
+  "All puidstar prid aid p b kustar #i.
+     DerivedPair(puidstar, prid, aid, p, b, kustar) @ i
+   ==> (Ex #j. MigDone(puidstar, p, b, aid) @ j)"
+
+/* 3'. mig_new_installed: every installed entry is paired with a source
+      account of the same identity, i.e. the atomic replacement neither loses
+      nor aliases an account. */
+lemma mig_new_installed:
+  "All puidstar p b id #i.
+     MigDone(puidstar, p, b, id) @ i
+   ==> (Ex puid #j. MigAccount(puid, id) @ j & not (i < j))"
+
+/* FINDING (not a violation of the three Exp^MIG win conditions, but a real
+   gap in MUpd_IdP): the IdP cannot check ppid* = prid^{ku*}, so a corrupt
+   user can install an arbitrary ppid*.  This exists-trace lemma exhibits such
+   a trace.  The RP-side handling (HUpd, not modelled here) would later reject
+   it, so it is a self-DoS / consistency gap, not an access-control break; it
+   is reported in RESULTS_del_mig.md. */
+lemma mig_arb_unbound: exists-trace
+  "Ex puidstar b id #i. MigDone(puidstar, 'x', b, id) @ i"
+
+/* 4. mig_no_double: for one source bucket puid and one account identity,
+      migration happens at most once.  The source Acc/PP facts are consumed
+      by the single atomic replacement, so the old key cannot be re-used. */
+lemma mig_no_double:
+  "All puid id #i #j.
+     MigAccount(puid, id) @ i & MigAccount(puid, id) @ j
+   ==> not (i < j) & not (j < i)"
+
+/* ================================================================== */
+/* Executability (exists-trace) -- labels: EXEC                      */
+/* ================================================================== */
+
+/* EXEC: an adversary-chosen migration with two distinct ppid* is possible. */
+lemma mig_exec_arb: exists-trace
+  "Ex puidstar p1 b1 id1 p2 b2 id2 #i.
+     MigDone(puidstar, p1, b1, id1) @ i
+   & MigDone(puidstar, p2, b2, id2) @ i
+   & not (id1 = id2) & not (p1 = p2)"
+
+/* EXEC: the honest derivation path is possible. */
+lemma mig_exec_der: exists-trace
+  "Ex puidstar prid aid p b kustar #i.
+     DerivedPair(puidstar, prid, aid, p, b, kustar) @ i"
+
+end

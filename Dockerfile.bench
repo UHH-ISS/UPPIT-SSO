@@ -1,0 +1,21 @@
+FROM rust:1.91
+
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    pkg-config \
+    libssl-dev \
+    musl-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN cargo install cargo-criterion
+
+WORKDIR /workspace
+
+COPY run_benchmarks.sh ./run_benchmarks.sh
+COPY crypto-lib ./crypto-lib
+
+ENV RESULTS_FILE=/workspace/export/benchmark_results.json
+
+RUN chmod +x run_benchmarks.sh
+
+CMD ["sh", "-c", "./run_benchmarks.sh $RESULTS_FILE"]

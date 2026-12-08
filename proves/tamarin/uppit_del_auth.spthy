@@ -1,0 +1,191 @@
+theory uppit_del_auth
+begin
+
+/*
+  UPPIT-SSO -- account deletion, CRYPTOGRAPHIC HALF (SPEC.md section 3.4,
+  fix F4).
+
+  Companion of uppit_del.spthy.  This file keeps the cryptographic steps of
+  deletion and the SSO steps needed for del_no_auth:
+
+    DUpd_IdP   : fresh theta, k_ri = H(ppid^theta), masked tuple
+                 m = <puid^theta, rest> (rest opaque, see MASK below).
+    DUpd_RP    : honest RP removes its account and returns
+                 h(<k_ri', h(m')>) with k_ri' = H(puid~^kr).
+    DUpd2_IdP  : accepts only h(<k_ri, h(m)>) for the tuple m it stored.
+    SUpd/SReq/SRes/SVf: Sso_Start / Sso_Finish.
+
+  Account representation.  The DH-laden account fact
+      Acc('g'^ku, ('g'^kr)^ku, ppaid)
+  is accompanied by a non-DH liveness token AccLive(tag).  Reg creates both
+  atomically; DUpd_IdP consumes both atomically and carries tag into Pend;
+  DUpd2 consumes Pend and emits DelDone(...,tag).  SSO reads/reproduces only
+  AccLive(tag) (an opaque term), so it never reproduces a DH-laden fact.
+  This is a standard ghost/refinement: tag is an internal name for the same
+  account, bound to the DH account by the atomic Reg and Del1 rules.  It is
+  what keeps Tamarin's source saturation small; it does not weaken any lemma
+  (no check is dropped).
+
+  The counter/removal state machine (PP, ctr, BucketLive/NoBucket, F4) is in
+  uppit_del.spthy.  This file uses only the account lifecycle Acc/AccLive ->
+  Pend -> gone, which is exactly the lifecycle the auth lemmas mention; it
+  does not use the counter facts.  No lemma here depends on a fact that is
+  only constrained in the state half.
+
+  MASK: the paper masks the tuple with five independent powers of vartheta.
+  That rerandomisation is a privacy device (proved computationally in
+  EasyCrypt), not an authorisation or counter device.  Here the tuple is
+  <puid^theta, rest> with rest a fresh opaque term.  The only DH relation a
+  deletion lemma needs is
+      H(ppid^theta) = H((puid^theta)^kr),
+  which is kept exactly.  The MAC check over the exact stored tuple m under
+  the stored k_ri is not dropped.
+
+  Bounds: one user, one RP, one account; one RegToken; two SsoTokens; one
+  Setup.  No counter/tau state.
+*/
+
+builtins: hashing, diffie-hellman
+
+restriction one_setup:
+  "All s1 s2 #i #j. SetupDone(s1) @ i & SetupDone(s2) @ j ==> s1 = s2"
+
+/* ------------------------------------------------------------------ */
+/* Setup and registration.                                            */
+/* ------------------------------------------------------------------ */
+
+rule Setup:
+  [ Fr(~ku), Fr(~kr) ]
+  --[ SetupDone(~ku) ]->
+  [ !User('g'^~ku, ~ku), !RP('g'^~kr, ~kr),
+    Out('g'^~ku), Out('g'^~kr), Out(~ku),
+    RegToken(), SsoToken(), SsoToken() ]
+
+rule Reg:
+  [ !User('g'^ku, ku), !RP('g'^kr, kr), RegToken(),
+    Fr(~ppaid), Fr(~aid), Fr(~ka), Fr(~tag) ]
+  --[ RegDone('g'^ku, ~ppaid, ~aid, ~tag) ]->
+  [ Acc('g'^ku, ('g'^kr)^ku, ~ppaid),
+    AccLive(~tag),
+    RAccIdle(~aid, ~ka),
+    Out(~ppaid), Out(~aid) ]
+
+/* ------------------------------------------------------------------ */
+/* SSO: SUpd_RP/SReq_RP (Sso_Start) and SRes_IdP/SVf_RP (Sso_Finish).  */
+/* Sso_Finish reads only the opaque liveness token.                    */
+/* ------------------------------------------------------------------ */
+
+rule Sso_Start:
+  [ RAccIdle(aid, ka), SsoToken(), Fr(~xi) ]
+  --[ SsoStart(aid) ]->
+  [ RAccActive(aid, ka, ~xi) ]
+
+rule Sso_Finish:
+  [ RAccActive(aid, ka, xi), AccLive(tag) ]
+  --[ SsoAccept(aid, ka, xi), SsoIssue(tag) ]->
+  [ RAccIdle(aid, ka), AccLive(tag) ]
+
+/* ------------------------------------------------------------------ */
+/* DUpd_IdP: consume the DH account and its liveness token, store     */
+/* k_ri = H(ppid^theta) and tuple <puid^theta, rest>.                  */
+/* ------------------------------------------------------------------ */
+
+rule Del1_IdP_Pending:
+  let kri = h(ppid^~theta)
+      mp  = <puid^~theta, ~rest>
+  in
+  [ Acc(puid, ppid, ppaid), AccLive(tag), In(ppsid),
+    Fr(~theta), Fr(~rest) ]
+  --[ DelPending(puid, ppid, ppaid), Secret(kri) ]->
+  [ Pend(puid, ppid, ppaid, ppsid, mp, kri, tag),
+    Out(mp) ]
+
+/* ------------------------------------------------------------------ */
+/* DUpd_RP: remove (aid,ka,xi) and return the MAC under               */
+/* k_ri' = H(puid~^kr).                                               */
+/* ------------------------------------------------------------------ */
+
+rule Del2_RP_Accept:
+  let m   = <puidT, rest>
+      kri = h(puidT^kr)
+  in
+  [ !RP('g'^kr, kr),
+    RAccActive(aid, ka, xi),
+    In(<puidT, rest>) ]
+  --[ DelAccept(aid, ka, xi, m, kri),
+      DelRP(aid) ]->
+  [ Out(h(<kri, h(m)>)) ]
+
+/* ------------------------------------------------------------------ */
+/* DUpd2_IdP: accept the MAC over the stored tuple and remove the     */
+/* account.                                                           */
+/* ------------------------------------------------------------------ */
+
+rule Del3_IdP_Verify:
+  [ Pend(puid, ppid, ppaid, ppsid, mp, kri, tag),
+    In(h(<kri, h(mp)>)) ]
+  --[ DelMAC(puid, ppid, ppaid, mp, kri),
+      DelDone(puid, ppid, ppaid, tag) ]->
+  [ ]
+
+/* ================================================================== */
+/* Lemmas                                                             */
+/* ================================================================== */
+
+/* 1. del_auth: DUpd2 accepts only if the honest RP previously produced the
+      MAC for the very same tuple and key. */
+lemma del_auth:
+  "All puid ppid ppaid m kri #i.
+     DelMAC(puid, ppid, ppaid, m, kri) @ i
+   ==> (Ex aid ka xi #j.
+          DelAccept(aid, ka, xi, m, kri) @ j & j < i)"
+
+/* 2. del_mac_unforgeable: same, with an explicit key-compromise disjunct. */
+lemma del_mac_unforgeable:
+  "All puid ppid ppaid m kri #i.
+     DelMAC(puid, ppid, ppaid, m, kri) @ i
+   ==> (Ex aid ka xi #j.
+          DelAccept(aid, ka, xi, m, kri) @ j & j < i)
+       | (Ex #j. K(kri) @ j & j < i)"
+
+/* 3. del_kri_secret: k_ri = H(ppid^theta) is never derivable (theta fresh;
+      only puid^theta is sent, and ppid^theta = (puid^theta)^kr needs kr). */
+lemma del_kri_secret:
+  "All kri #i. Secret(kri) @ i ==> not (Ex #j. K(kri) @ j)"
+
+/* 4. del_no_auth (RP view): after DUpd_RP removed aid, no later SSO
+      session for that aid is accepted.  A re-registration always uses a
+      fresh aid, so the "unless re-registered with a fresh aid" exception is
+      vacuous for the same aid. */
+lemma del_no_auth:
+  "All aid ka xi #i #j.
+     DelRP(aid) @ i & SsoAccept(aid, ka, xi) @ j
+   ==> not (i < j)"
+
+/* 4'. del_no_auth (IdP view): after DUpd2 the liveness token of the deleted
+      account is consumed, so no IdP issuance for that account is possible.
+      The tag is the internal name of the same (puid,ppid,ppaid) account. */
+lemma del_no_auth_idp:
+  "All puid ppid ppaid tag #i #j.
+     DelDone(puid, ppid, ppaid, tag) @ i
+   & SsoIssue(tag) @ j
+   ==> not (i < j)"
+
+/* ================================================================== */
+/* Executability (EXEC)                                               */
+/* ================================================================== */
+
+lemma del_auth_exec: exists-trace
+  "Ex puid ppid ppaid aid ka xi m kri tag #i #j #k.
+     RegDone(puid, ppaid, aid, tag) @ i
+   & DelAccept(aid, ka, xi, m, kri) @ j
+   & DelDone(puid, ppid, ppaid, tag) @ k
+   & i < j & j < k"
+
+lemma del_no_auth_exec: exists-trace
+  "Ex aid ka xi #i #j.
+     SsoAccept(aid, ka, xi) @ i
+   & DelRP(aid) @ j
+   & i < j"
+
+end

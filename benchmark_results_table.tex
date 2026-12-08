@@ -1,0 +1,22 @@
+\begin{table}[h]
+\centering
+\caption{Mean computation times and standard deviations for all phases (Join, Registration, SSO) across RP, User (U), and IdP. All values are in milliseconds.}
+\label{tab:eval_results}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Phase} & \textbf{Metric} & \textbf{RP} & \textbf{User} & \textbf{IdP} \\
+\midrule
+\multirow{2}{*}{\textbf{Join}} 
+  & Mean        & 1.052   & 0.764   & 1.289 (RP) / 0.327 (U) \\
+  & Std. Dev.   & 0.070   & 0.051   & 0.068 (RP) / 0.096 (U) \\
+\midrule
+\multirow{2}{*}{\textbf{Register}} 
+  & Mean        & 1.854   & 1.010   & 1.864 \\
+  & Std. Dev.   & 0.143   & 0.063   & 0.090 \\
+\midrule
+\multirow{2}{*}{\textbf{SSO}} 
+  & Mean        & 2.518   & 0.647   & 2.254 \\
+  & Std. Dev.   & 0.115   & 0.038   & 0.168 \\
+\bottomrule
+\end{tabular}
+\end{table}

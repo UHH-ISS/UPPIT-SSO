@@ -1,0 +1,21 @@
+[submodule "OPPID-artifacts"]
+	path = OPPID-artifacts
+	url = https://github.com/UHH-ISS/OPPID.git
+[submodule "related-work/el-passo"]
+	path = related-work/el-passo
+	url = https://github.com/UHH-ISS/EL-PASSO.git
+[submodule "related-work/bison"]
+	path = related-work/bison
+	url = https://github.com/UHH-ISS/BISON.git
+[submodule "related-work/unlimitid"]
+	path = related-work/unlimitid
+	url = https://github.com/UHH-ISS/UnlimitID.git
+[submodule "related-work/spresso"]
+	path = related-work/spresso
+	url = https://github.com/UHH-ISS/spresso.git
+[submodule "related-work/ibm-idemix"]
+	path = related-work/ibm-idemix
+	url = https://github.com/UHH-ISS/idemix.git
+[submodule "related-work/uprove"]
+	path = related-work/uprove
+	url = https://github.com/UHH-ISS/uprove-csharp-sdk.git

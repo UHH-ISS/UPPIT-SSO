@@ -1,0 +1,446 @@
+{
+  "generated_at": "2026-11-23T15:02:54.226596+00:00",
+  "input": "../publication-input",
+  "results": [
+    {
+      "mean_ms": 0.021,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "OIDC"
+    },
+    {
+      "mean_ms": 0.704,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "OIDC"
+    },
+    {
+      "mean_ms": 0.022,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "PP-OIDC"
+    },
+    {
+      "mean_ms": 1133.0,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "PP-OIDC"
+    },
+    {
+      "mean_ms": 2.668,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "PP-OIDC"
+    },
+    {
+      "mean_ms": 0.404,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "UPPRESSO"
+    },
+    {
+      "mean_ms": 0.211,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "UPPRESSO"
+    },
+    {
+      "mean_ms": 0.915,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "UPPRESSO"
+    },
+    {
+      "mean_ms": 3.38,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "AIF-ZKP"
+    },
+    {
+      "mean_ms": 0.887,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "AIF-ZKP"
+    },
+    {
+      "mean_ms": 4.672,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "AIF-ZKP"
+    },
+    {
+      "mean_ms": 4.046,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "OPPID"
+    },
+    {
+      "mean_ms": 1.558,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "OPPID"
+    },
+    {
+      "mean_ms": 5.037,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": "unknown",
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": null,
+      "system": "OPPID"
+    },
+    {
+      "mean_ms": 2.66295498436,
+      "median_ms": 2.65025,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.1294505613716246,
+      "system": "el_passo"
+    },
+    {
+      "mean_ms": 1.5819271145,
+      "median_ms": 1.572292,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.11142534986024932,
+      "system": "el_passo"
+    },
+    {
+      "mean_ms": null,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "Identity provider is not involved in sign-on",
+      "role": "IdP",
+      "sample_size": 0,
+      "samples": [],
+      "status": "n/a",
+      "std_dev_ms": null,
+      "system": "el_passo"
+    },
+    {
+      "mean_ms": 0.8830925970900001,
+      "median_ms": 0.874292,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.06890485801998551,
+      "system": "bison"
+    },
+    {
+      "mean_ms": 2.1294878748999997,
+      "median_ms": 2.10775,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.1733397813651169,
+      "system": "bison"
+    },
+    {
+      "mean_ms": 0.31574705496,
+      "median_ms": 0.309083,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.046257694208783846,
+      "system": "bison"
+    },
+    {
+      "mean_ms": null,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "No UnlimitID-specific local RP computation after excluding OAuth/REST/DB",
+      "role": "RP",
+      "sample_size": 0,
+      "samples": [],
+      "status": "n/a",
+      "std_dev_ms": null,
+      "system": "unlimitid"
+    },
+    {
+      "mean_ms": 3.88745521,
+      "median_ms": 3.88,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.14109910801787068,
+      "system": "unlimitid"
+    },
+    {
+      "mean_ms": 2.02907912,
+      "median_ms": 2.027,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.09134500029621978,
+      "system": "unlimitid"
+    },
+    {
+      "mean_ms": 0.42539080254,
+      "median_ms": 0.416542,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.0718455925166096,
+      "system": "spresso"
+    },
+    {
+      "mean_ms": 0.10677028367000001,
+      "median_ms": 0.108417,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.05415287280509716,
+      "system": "spresso"
+    },
+    {
+      "mean_ms": 39.35725344345,
+      "median_ms": 39.152125,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.9851888710227442,
+      "system": "spresso"
+    },
+    {
+      "mean_ms": 2.7753506776399997,
+      "median_ms": 2.731792,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.16477821463161121,
+      "system": "ibm_idemix"
+    },
+    {
+      "mean_ms": 1.6036808832,
+      "median_ms": 1.577166,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.1004834381256308,
+      "system": "ibm_idemix"
+    },
+    {
+      "mean_ms": null,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "offline issuer during presentation",
+      "role": "IdP",
+      "sample_size": 0,
+      "samples": [],
+      "status": "n/a",
+      "std_dev_ms": null,
+      "system": "ibm_idemix"
+    },
+    {
+      "mean_ms": 11.788338103430002,
+      "median_ms": 11.665917,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.8149156373733999,
+      "system": "uprove"
+    },
+    {
+      "mean_ms": 5.84481067944,
+      "median_ms": 5.787125,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "status": "ok",
+      "std_dev_ms": 0.4617556634317011,
+      "system": "uprove"
+    },
+    {
+      "mean_ms": null,
+      "median_ms": null,
+      "phase": "SSO",
+      "reason": "offline issuer during presentation",
+      "role": "IdP",
+      "sample_size": 0,
+      "samples": [],
+      "status": "n/a",
+      "std_dev_ms": null,
+      "system": "uprove"
+    },
+    {
+      "mean_ms": 2.51787443579,
+      "median_ms": 2.500125,
+      "phase": "SSO",
+      "reason": "",
+      "role": "RP",
+      "sample_size": 100000,
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": 0.11453425374062685,
+      "system": "UPPIT"
+    },
+    {
+      "mean_ms": 0.6470259526100001,
+      "median_ms": 0.636708,
+      "phase": "SSO",
+      "reason": "",
+      "role": "User",
+      "sample_size": 100000,
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": 0.03811239414526407,
+      "system": "UPPIT"
+    },
+    {
+      "mean_ms": 2.25403316501,
+      "median_ms": 2.226083,
+      "phase": "SSO",
+      "reason": "",
+      "role": "IdP",
+      "sample_size": 100000,
+      "samples": [],
+      "status": "ok",
+      "std_dev_ms": 0.1675592159137752,
+      "system": "UPPIT"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "bison/IdP.ndjson",
+      "sha256": "6c20f2b5057396cb6af96941d5cd135c6ca84c8e385354126c0aa1e9e8ab3013"
+    },
+    {
+      "path": "bison/RP.ndjson",
+      "sha256": "38d3df1c205e447ad85d787df70f48e62218d900b242603f685d736ae90a0523"
+    },
+    {
+      "path": "bison/User.ndjson",
+      "sha256": "ab7f2549822e9b838e8e009f26f735119362e0fbf3fc32e63362179e98b7ce32"
+    },
+    {
+      "path": "el-passo/el_passo_sso.ndjson",
+      "sha256": "1914366206713280986b64cd16de1dad6384ce9ccc9038a27d8744b726ae8af0"
+    },
+    {
+      "path": "ibm-idemix/ibm_idemix_sso.ndjson",
+      "sha256": "a44148cba096242fa627f76128301872d814b454c910814e24d60e7f3b11fb9b"
+    },
+    {
+      "path": "spresso/spresso.ndjson",
+      "sha256": "f5d609fc3df1610739e8db37508e3088088ff8a05ac046036ac072a5eab6059f"
+    },
+    {
+      "path": "unlimitid/unlimitid_SSO.ndjson",
+      "sha256": "d5509eda358792122611a17267d24b5464ef317453c1ac1733b01a687c078b85"
+    },
+    {
+      "path": "uprove/uprove_sso.ndjson",
+      "sha256": "9891f6d181c477d058b12aaa1643a17cebeb6df69c9b46a291525127e70b4241"
+    }
+  ]
+}

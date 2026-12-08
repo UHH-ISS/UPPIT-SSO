@@ -1,0 +1,32 @@
+# Ignoring target directories at any level
+**/target/
+
+*.DS_Store
+
+*.key
+
+# Compiled Files
+/target/
+
+# Generated Files
+Cargo.lock
+Cargo.toml.orig
+
+# Generated runs and the packaged publication results
+!/results/
+/results/*
+!/results/SHA256SUMS
+!/results/publication-input.tar.zst
+!/results/publication-export/
+
+# IDE/Editor specific files
+/.vscode/
+.idea/
+
+# Dependency directories
+/vendor/
+
+__pycache__
+
+# EasyCrypt
+*.eco

@@ -1,0 +1,53 @@
+# Node Modules
+node_modules/
+
+# Compiler output
+dist/
+build/
+
+*.key
+accounts.json
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Dependency directories
+jspm_packages/
+
+# IDEs and editors
+.vscode/
+.idea/
+
+# Optional npm cache directory
+.npm/
+
+
+# Parcel-bundler cache
+.cache/
+
+# SvelteKit build directory
+.svelte-kit/
+
+# MacOS
+.DS_Store
+
+# Temporary files
+tmp/
+temp/
+
+# Lint and Formatting
+eslintcache
+/.prettierrc
+
+# Optionally ignore test coverage
+coverage/
+
+# Optional Docker file
+.dockerignore

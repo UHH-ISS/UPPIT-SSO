@@ -1,0 +1,7 @@
+phase,metric,RP,User,IdP
+Join,Mean,1.052,0.764,1.289 (RP) / 0.327 (U)
+Join,Std. Dev.,0.070,0.051,0.068 (RP) / 0.096 (U)
+Register,Mean,1.854,1.010,1.864
+Register,Std. Dev.,0.143,0.063,0.090
+SSO,Mean,2.518,0.647,2.254
+SSO,Std. Dev.,0.115,0.038,0.168

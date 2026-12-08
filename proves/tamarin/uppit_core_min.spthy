@@ -1,0 +1,135 @@
+/*
+ * uppit_core_min -- SSO session-binding core, seeded account
+ *
+ * Reduced companion theory for the two session-binding lemmas that did
+ * not terminate in uppit_core.spthy.  It keeps the exact SSO rules and
+ * the six-slot exponent-vector algebra of the main theory, but replaces
+ * the registration chain by one `Seed` rule that creates the state of a
+ * single honest account for ($u1,$rp1): the RP key, the user key, the
+ * IdP account entry and the RP account.  This is the account-existence
+ * precondition of the SSO lemmas; the main theory's `session_binding`
+ * already proves that every real SSO acceptance is linked to a prior
+ * RegAccept/RegIssue, so the seed does not stand in for that link.
+ *
+ * The bound is: one user/RP pair and at most two SSO sessions.  It is
+ * documented in RESULTS_core.md and does not trivialise no-replay or
+ * injectivity, which are local to one (aid,xi) and one IdP issuance.
+ */
+
+theory uppit_core_min
+begin
+
+builtins: signing, hashing
+
+functions: nil/0, G/6
+
+restriction unique_seed:
+  "All #i #j. SeedDone() @ i & SeedDone() @ j ==> #i = #j"
+
+rule Seed:
+  [ Fr(~skI), Fr(~kr), Fr(~ku), Fr(~ka1), Fr(~ka2) ]
+  --[ SeedDone() ]->
+  [ !PkI(pk(~skI)),
+    !IdPKey($i, ~skI),
+    !RPKey($rp1, G(~kr,nil,nil,nil,nil,nil), ~kr, '2', 'ctx'),
+    !UserKey($u1, G(nil,nil,nil,~ku,nil,nil), ~ku),
+    M_Acc($rp1, G(~kr,nil,nil,nil,nil,nil),
+          G(~kr,~ka1,~ka2,nil,nil,nil), ~ka1, ~ka2, 'bot'),
+    SSOTok($u1,$rp1), SSOTok($u1,$rp1) ]
+
+/* S1--S4: RP picks xi, user computes the pseudonyms, IdP signs. */
+rule SSOResIdP:
+  [ M_Acc($rp1, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, 'bot'),
+    !UserKey($u1, G(nil,nil,nil,ku,nil,nil), ku),
+    !RPKey($rp1, G(kr,nil,nil,nil,nil,nil), kr, '2', 'ctx'),
+    !IdPKey($i, ~skI),
+    SSOTok($u1,$rp1),
+    Fr(~xi), Fr(~theta) ]
+  --[ SSOStart($rp1, G(kr,ka1,ka2,nil,nil,nil), ~xi),
+      SessIssue($u1, G(nil,nil,nil,ku,nil,nil),
+                G(kr,nil,nil,ku,nil,nil),
+                G(kr,ka1,ka2,ku,nil,nil),
+                G(kr,ka1,ka2,ku,~xi,nil),
+                ~theta,
+                G(nil,nil,nil,ku,nil,~theta),
+                G(kr,nil,nil,ku,nil,~theta),
+                G(kr,ka1,ka2,ku,nil,~theta),
+                G(kr,ka1,ka2,ku,~xi,~theta)) ]->
+  [ M_Acc($rp1, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, ~xi),
+    SessToken($u1, $rp1,
+              G(kr,ka1,ka2,nil,nil,nil),
+              G(kr,nil,nil,ku,nil,nil),
+              G(kr,ka1,ka2,ku,nil,nil),
+              G(kr,ka1,ka2,ku,~xi,nil),
+              G(nil,nil,nil,ku,nil,~theta),
+              G(kr,nil,nil,ku,nil,~theta),
+              G(kr,ka1,ka2,ku,nil,~theta),
+              G(kr,ka1,ka2,ku,~xi,~theta),
+              sign(<G(nil,nil,nil,ku,nil,~theta),
+                    G(kr,nil,nil,ku,nil,~theta),
+                    G(kr,ka1,ka2,ku,nil,~theta),
+                    G(kr,ka1,ka2,ku,~xi,~theta)>, ~skI)) ]
+
+/* S5/S6: the RP verifies and consumes xi. */
+rule SAccept:
+  [ SessToken($u1, $rp1,
+              G(kr,ka1,ka2,nil,nil,nil),
+              G(kr,nil,nil,ku,nil,nil),
+              G(kr,ka1,ka2,ku,nil,nil),
+              G(kr,ka1,ka2,ku,xi,nil),
+              G(nil,nil,nil,ku,nil,t),
+              G(kr,nil,nil,ku,nil,t),
+              G(kr,ka1,ka2,ku,nil,t),
+              G(kr,ka1,ka2,ku,xi,t),
+              sig),
+    M_Acc($rp1, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, xi),
+    !RPKey($rp1, G(kr,nil,nil,nil,nil,nil), kr, '2', 'ctx'),
+    !PkI(pkI) ]
+  --[ Eq(verify(sig,
+                <G(nil,nil,nil,ku,nil,t),
+                 G(kr,nil,nil,ku,nil,t),
+                 G(kr,ka1,ka2,ku,nil,t),
+                 G(kr,ka1,ka2,ku,xi,t)>, pkI), true),
+      Neq(xi, 'bot'),
+      SessAcceptTag($rp1, G(kr,ka1,ka2,nil,nil,nil), xi),
+      SessAccept($rp1, G(kr,nil,nil,nil,nil,nil), kr,
+                 G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, xi,
+                 G(nil,nil,nil,ku,nil,t),
+                 G(kr,nil,nil,ku,nil,t),
+                 G(kr,ka1,ka2,ku,nil,t),
+                 G(kr,ka1,ka2,ku,xi,t)) ]->
+  [ M_Acc($rp1, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, 'bot') ]
+
+restriction neq:
+  "All x y #i. Neq(x,y) @ i ==> not(x = y)"
+
+lemma session_binding_no_replay:
+  "All rid aid xi #i #i2.
+     SessAcceptTag(rid, aid, xi) @ i
+     & SessAcceptTag(rid, aid, xi) @ i2
+     ==> #i = #i2"
+
+lemma session_binding_injective:
+  "All rid1 prid1 kr1 aid1 ka11 ka21 xi1 ueb1 peb1 paeb1 pseb1 #i1
+       rid2 prid2 kr2 aid2 ka12 ka22 xi2 ueb2 peb2 paeb2 pseb2 #i2.
+     SessAccept(rid1, prid1, kr1, aid1, ka11, ka21, xi1,
+                ueb1, peb1, paeb1, pseb1) @ i1
+     & SessAccept(rid2, prid2, kr2, aid2, ka12, ka22, xi2,
+                  ueb2, peb2, paeb2, pseb2) @ i2
+     & not (#i1 = #i2)
+     ==>
+     (Ex uid1 puid1 ppid1 ppaid1 ppsid1 theta1 #j1
+         uid2 puid2 ppid2 ppaid2 ppsid2 theta2 #j2.
+        SessIssue(uid1, puid1, ppid1, ppaid1, ppsid1, theta1,
+                  ueb1, peb1, paeb1, pseb1) @ j1
+        & j1 < i1
+        & SessIssue(uid2, puid2, ppid2, ppaid2, ppsid2, theta2,
+                    ueb2, peb2, paeb2, pseb2) @ j2
+        & j2 < i2
+        & not (#j1 = #j2)) "
+
+end

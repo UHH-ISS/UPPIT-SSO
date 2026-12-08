@@ -1,0 +1,465 @@
+/*
+ * UPPIT-SSO -- core symbolic model (Join, Registration, SSO)
+ *
+ * Companion to formal/SPEC.md sections 3.1--3.3 and 6.
+ * Bounded threshold tau = 2, encoded by the public constant '2'.
+ *
+ * Group algebra -- canonical exponent vectors
+ * -------------------------------------------
+ * A group element is G(kr,ka1,ka2,ku,xi,theta), a six-slot vector whose
+ * entries are either the exponent atom or the empty slot nil, in the
+ * fixed order  kr < ka1 < ka2 < ku < xi < theta.  Every protocol element
+ * is a product of these six atoms, so the vector is the normal form of
+ * its exponent.  Exponentiation by a known atom fills its slot; masking
+ * by the fresh theta fills the last slot.  The RP equations are the
+ * syntactic vector equalities
+ *
+ *      ppidbar  = G(kr,nil,nil,ku,nil,theta)
+ *      ppaidbar = G(kr,ka1,ka2,ku,nil,theta)
+ *      ppsidbar = G(kr,ka1,ka2,ku,xi,theta)
+ *
+ * This is the DH equation (g^a)^b = g^(a*b) for the fixed products used
+ * by UPPIT.  It deliberately does not model the product of two group
+ * elements (the prid := prid_0*g^alpha attack), which is assumption A3
+ * of SPEC.md and is also outside Tamarin's DH builtin.  Rules match
+ * vector slots internally; no exponent is ever sent on a channel or put
+ * into an adversary-visible action.
+ *
+ * Channels (SPEC.md A6)
+ * ---------------------
+ * User-IdP and RP-IdP are authenticated and confidential; User-RP is
+ * TLS-authenticated and confidential with respect to the network.
+ * Accordingly the user+IdP steps are modelled jointly and the token that
+ * the user forwards to the RP is a linear fact.  The RP's verification is
+ * a separate rule, so acceptance is a distinct protocol event.  The
+ * adversary is modelled by the corrupted long-term keys of $u2 and $rp2.
+ *
+ * zk(x)
+ * -----
+ * Not a separate term: every honest rule constructs the group element
+ * from its exponent, which is the knowledge zk(x) guarantees.
+ */
+
+theory uppit_core
+begin
+
+builtins: diffie-hellman, signing, hashing
+
+functions: nil/0, G/6
+
+restriction neq:
+  "All x y #i. Neq(x,y) @ i ==> not(x = y)"
+
+restriction unique_setup:
+  "All #i #j. SetupDone() @ i & SetupDone() @ j ==> #i = #j"
+
+restriction unique_first_registration:
+  "All uid puid ppid #i #j.
+     RegFirst(uid, puid, ppid) @ i & RegFirst(uid, puid, ppid) @ j
+     ==> #i = #j"
+
+/* ------------------------------------------------------------------ */
+/* Setup                                                              */
+/* ------------------------------------------------------------------ */
+
+rule Setup:
+  [ Fr(~skI) ]
+  --[ SetupDone() ]->
+  [ !IdPKey($i, ~skI),
+    !PkI(pk(~skI)),
+    !RPName($rp1), !RPName($rp2),
+    !UserName($u1), !UserName($u2),
+    RPJoinTok($rp1), RPJoinTok($rp2),
+    UserJoinTok($u1), UserJoinTok($u2),
+    ]
+
+/* ------------------------------------------------------------------ */
+/* Section 3.1 -- Join                                                */
+/* ------------------------------------------------------------------ */
+
+rule JoinRP:
+  [ RPJoinTok(rid), !RPName(rid), !IdPKey($i, ~skI), Fr(~kr) ]
+  --[ RJoin(rid, G(~kr,nil,nil,nil,nil,nil)), SecretKR(rid, ~kr) ]->
+  [ !RPKey(rid, G(~kr,nil,nil,nil,nil,nil), ~kr, '2', 'ctx'),
+    !RPCert(rid, G(~kr,nil,nil,nil,nil,nil), '2', 'ctx',
+            sign(<rid, G(~kr,nil,nil,nil,nil,nil), '2', 'ctx'>, ~skI)) ]
+
+rule JoinUser:
+  [ UserJoinTok(uid), !UserName(uid), Fr(~ku) ]
+  --[ UJoin(uid, G(nil,nil,nil,~ku,nil,nil)), SecretKU(uid, ~ku) ]->
+  [ !UserKey(uid, G(nil,nil,nil,~ku,nil,nil), ~ku),
+    !MUser(uid, G(nil,nil,nil,~ku,nil,nil)) ]
+
+/* ------------------------------------------------------------------ */
+/* Corrupted long-term keys (only $u2 and $rp2 are corruptible)       */
+/* ------------------------------------------------------------------ */
+
+rule RevealKU2:
+  [ !UserKey($u2, puid, ku) ]
+  --[ RevealKU($u2) ]->
+  [ Out(ku) ]
+
+rule RevealKR2:
+  [ !RPKey($rp2, prid, kr, tau, ctx) ]
+  --[ RevealKR($rp2) ]->
+  [ Out(kr) ]
+
+/* ------------------------------------------------------------------ */
+/* Section 3.2 -- Registration                                        */
+/* ------------------------------------------------------------------ */
+
+/* R1/R2: aid1 = G(kr,ka1,nil,nil,nil,nil). */
+rule RegRInit:
+  [ !RPKey(rid, G(kr,nil,nil,nil,nil,nil), kr, tau, ctx),
+    Fr(~ka1) ]
+  --[ RegRInit(rid, G(kr,~ka1,nil,nil,nil,nil)) ]->
+  [ M_tmpAcc(rid, G(kr,~ka1,nil,nil,nil,nil), kr, ~ka1),
+    RegAidToUser(rid, G(kr,~ka1,nil,nil,nil,nil)) ]
+
+/* R3/R4/R5 (first account): the user computes the three pseudonyms and
+ * the IdP performs the 0 -> 1 counter update and signs the response.  */
+rule RegIdPFirst:
+  [ !UserKey(uid, G(nil,nil,nil,ku,nil,nil), ku),
+    !RPCert(rid, G(kr,nil,nil,nil,nil,nil), tau, ctx, certsig),
+    RegAidToUser(rid, G(kr,ka1,nil,nil,nil,nil)),
+    !MUser(uid, G(nil,nil,nil,ku,nil,nil)),
+    !IdPKey($i, ~skI),
+    Fr(~ka2), Fr(~theta) ]
+  --[ UserRegAcc(uid, rid,
+                 G(kr,ka1,~ka2,nil,nil,nil),
+                 G(kr,nil,nil,ku,nil,nil),
+                 G(kr,ka1,~ka2,ku,nil,nil),
+                 ku),
+      RegFirst(uid, G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil)),
+      Counter(uid, G(nil,nil,nil,ku,nil,nil),
+              G(kr,nil,nil,ku,nil,nil), '1'),
+      AccAdd(G(nil,nil,nil,ku,nil,nil),
+             G(kr,nil,nil,ku,nil,nil),
+             G(kr,ka1,~ka2,ku,nil,nil)),
+      RegIssue(uid, G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               G(kr,ka1,~ka2,ku,nil,nil),
+               ~theta,
+               G(nil,nil,nil,ku,nil,~theta),
+               G(kr,nil,nil,ku,nil,~theta),
+               G(kr,ka1,~ka2,ku,nil,~theta)) ]->
+  [ M_PP(uid, G(nil,nil,nil,ku,nil,nil),
+         G(kr,nil,nil,ku,nil,nil), '1'),
+    !M_UserAcc(G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               G(kr,ka1,~ka2,ku,nil,nil)),
+    RegToken(uid, rid, tau, ctx,
+             G(kr,ka1,nil,nil,nil,nil), ~ka2,
+             G(kr,ka1,~ka2,nil,nil,nil),
+             G(kr,nil,nil,ku,nil,nil),
+             G(kr,ka1,~ka2,ku,nil,nil),
+             G(nil,nil,nil,ku,nil,~theta),
+             G(kr,nil,nil,ku,nil,~theta),
+             G(kr,ka1,~ka2,ku,nil,~theta),
+             sign(<tau, ctx,
+                   G(nil,nil,nil,ku,nil,~theta),
+                   G(kr,nil,nil,ku,nil,~theta),
+                   G(kr,ka1,~ka2,ku,nil,~theta)>, ~skI)) ]
+
+/* R3/R4/R5 (second account): 1 -> 2, with the ppaid uniqueness check.
+ *
+ * The paper's existing-relationship branch checks only
+ *   ppaid' notin M_UserAcc(ppid)  and  sum ctr(ppid') < tau(ppid),
+ * i.e. "some account already exists" plus "the new ppaid is new".  It does
+ * NOT require the new account's aid1 to equal that of an existing account:
+ * a fresh R1/R2 round samples a fresh ka1, so every registration has a new
+ * aid1.  An earlier version of this rule matched
+ *   !M_UserAcc(puid, ppid, G(kr,ka1,ka2old,ku,nil,nil))
+ * with the *current* round's ka1, which made RegIdPSecond and therefore
+ * Counter(...,'2') unreachable (see RESULTS_core.md and audit/A_TAMARIN.md).
+ * The existing account is now matched by an unconstrained ppaid_old and the
+ * uniqueness check is the paper's Neq(ppaid_old, ppaid').  Because tau = 2,
+ * at most one account exists when this rule fires, so matching one login is
+ * exactly the full membership test.
+ */
+rule RegIdPSecond:
+  [ !UserKey(uid, G(nil,nil,nil,ku,nil,nil), ku),
+    !RPCert(rid, G(kr,nil,nil,nil,nil,nil), tau, ctx, certsig),
+    RegAidToUser(rid, G(kr,ka1,nil,nil,nil,nil)),
+    !MUser(uid, G(nil,nil,nil,ku,nil,nil)),
+    M_PP(uid, G(nil,nil,nil,ku,nil,nil),
+         G(kr,nil,nil,ku,nil,nil), '1'),
+    !M_UserAcc(G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               ppaid_old),
+    !IdPKey($i, ~skI),
+    Fr(~ka2), Fr(~theta) ]
+  --[ UserRegAcc(uid, rid,
+                 G(kr,ka1,~ka2,nil,nil,nil),
+                 G(kr,nil,nil,ku,nil,nil),
+                 G(kr,ka1,~ka2,ku,nil,nil),
+                 ku),
+      RegSecond(uid, G(nil,nil,nil,ku,nil,nil),
+                G(kr,nil,nil,ku,nil,nil)),
+      Neq(ppaid_old,
+          G(kr,ka1,~ka2,ku,nil,nil)),
+      Counter(uid, G(nil,nil,nil,ku,nil,nil),
+              G(kr,nil,nil,ku,nil,nil), '2'),
+      AccAdd(G(nil,nil,nil,ku,nil,nil),
+             G(kr,nil,nil,ku,nil,nil),
+             G(kr,ka1,~ka2,ku,nil,nil)),
+      RegIssue(uid, G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               G(kr,ka1,~ka2,ku,nil,nil),
+               ~theta,
+               G(nil,nil,nil,ku,nil,~theta),
+               G(kr,nil,nil,ku,nil,~theta),
+               G(kr,ka1,~ka2,ku,nil,~theta)) ]->
+  [ M_PP(uid, G(nil,nil,nil,ku,nil,nil),
+         G(kr,nil,nil,ku,nil,nil), '2'),
+    !M_UserAcc(G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               G(kr,ka1,~ka2,ku,nil,nil)),
+    RegToken(uid, rid, tau, ctx,
+             G(kr,ka1,nil,nil,nil,nil), ~ka2,
+             G(kr,ka1,~ka2,nil,nil,nil),
+             G(kr,nil,nil,ku,nil,nil),
+             G(kr,ka1,~ka2,ku,nil,nil),
+             G(nil,nil,nil,ku,nil,~theta),
+             G(kr,nil,nil,ku,nil,~theta),
+             G(kr,ka1,~ka2,ku,nil,~theta),
+             sign(<tau, ctx,
+                   G(nil,nil,nil,ku,nil,~theta),
+                   G(kr,nil,nil,ku,nil,~theta),
+                   G(kr,ka1,~ka2,ku,nil,~theta)>, ~skI)) ]
+
+/* R6/R7: the RP verifies the signature, the policy and the equations.
+ * The token fields are pattern-matched to the exact IdP-issued terms, so
+ * the RP cannot re-project a token onto a different account.             */
+rule RegRPVerify:
+  [ RegToken(uid, rid, tau, ctx,
+             G(kr,ka1,nil,nil,nil,nil), ka2,
+             G(kr,ka1,ka2,nil,nil,nil),
+             G(kr,nil,nil,ku,nil,nil),
+             G(kr,ka1,ka2,ku,nil,nil),
+             G(nil,nil,nil,ku,nil,t),
+             G(kr,nil,nil,ku,nil,t),
+             G(kr,ka1,ka2,ku,nil,t),
+             sig),
+    !RPKey(rid, G(kr,nil,nil,nil,nil,nil), kr, tau_r, ctx_r),
+    M_tmpAcc(rid, G(kr,ka1,nil,nil,nil,nil), kr, ka1),
+    !PkI(pkI) ]
+  --[ Eq(verify(sig,
+                <tau, ctx,
+                 G(nil,nil,nil,ku,nil,t),
+                 G(kr,nil,nil,ku,nil,t),
+                 G(kr,ka1,ka2,ku,nil,t)>, pkI), true),
+      Eq(tau, tau_r),
+      Eq(ctx, ctx_r),
+      RegAccept(rid, G(kr,nil,nil,nil,nil,nil), kr,
+                G(kr,ka1,nil,nil,nil,nil), ka1, ka2,
+                G(nil,nil,nil,ku,nil,t),
+                G(kr,nil,nil,ku,nil,t),
+                G(kr,ka1,ka2,ku,nil,t)) ]->
+  [ M_Acc(rid, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, 'bot'),
+    !UserAccount(uid, rid, G(kr,ka1,ka2,nil,nil,nil)) ]
+
+
+/* ------------------------------------------------------------------ */
+/* Section 3.3 -- SSO                                                 */
+/* ------------------------------------------------------------------ */
+
+/* S1--S4: the RP picks xi, the user computes ppid/ppaid/ppsid, and the
+ * IdP checks the registration and signs the masked token.            */
+rule SSOResIdP:
+  [ M_Acc(rid, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, 'bot'),
+    !UserKey(uid, G(nil,nil,nil,ku,nil,nil), ku),
+    !UserAccount(uid, rid, G(kr,ka1,ka2,nil,nil,nil)),
+    !RPCert(rid, G(kr,nil,nil,nil,nil,nil), tau, ctx, certsig),
+    !MUser(uid, G(nil,nil,nil,ku,nil,nil)),
+    !M_UserAcc(G(nil,nil,nil,ku,nil,nil),
+               G(kr,nil,nil,ku,nil,nil),
+               G(kr,ka1,ka2,ku,nil,nil)),
+    !IdPKey($i, ~skI),
+    Fr(~xi), Fr(~theta) ]
+  --[ SSOStart(rid, G(kr,ka1,ka2,nil,nil,nil), ~xi),
+      SSOUserReq(uid, rid,
+                 G(kr,ka1,ka2,nil,nil,nil),
+                 G(kr,ka1,ka2,nil,~xi,nil),
+                 G(kr,nil,nil,ku,nil,nil),
+                 G(kr,ka1,ka2,ku,nil,nil),
+                 G(kr,ka1,ka2,ku,~xi,nil)),
+      SessIssue(uid, G(nil,nil,nil,ku,nil,nil),
+                G(kr,nil,nil,ku,nil,nil),
+                G(kr,ka1,ka2,ku,nil,nil),
+                G(kr,ka1,ka2,ku,~xi,nil),
+                ~theta,
+                G(nil,nil,nil,ku,nil,~theta),
+                G(kr,nil,nil,ku,nil,~theta),
+                G(kr,ka1,ka2,ku,nil,~theta),
+                G(kr,ka1,ka2,ku,~xi,~theta)) ]->
+  [ M_Acc(rid, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, ~xi),
+    SessToken(uid, rid, G(kr,ka1,ka2,nil,nil,nil),
+              G(kr,nil,nil,ku,nil,nil),
+              G(kr,ka1,ka2,ku,nil,nil),
+              G(kr,ka1,ka2,ku,~xi,nil),
+              G(nil,nil,nil,ku,nil,~theta),
+              G(kr,nil,nil,ku,nil,~theta),
+              G(kr,ka1,ka2,ku,nil,~theta),
+              G(kr,ka1,ka2,ku,~xi,~theta),
+              sign(<G(nil,nil,nil,ku,nil,~theta),
+                    G(kr,nil,nil,ku,nil,~theta),
+                    G(kr,ka1,ka2,ku,nil,~theta),
+                    G(kr,ka1,ka2,ku,~xi,~theta)>, ~skI)) ]
+
+/* S5/S6: the RP verifies the signature and the three equations and
+ * consumes the fresh xi.  The token fields are pattern-matched to the
+ * exact IdP-issued terms.                                              */
+rule SAccept:
+  [ SessToken(uid, rid,
+              G(kr,ka1,ka2,nil,nil,nil),
+              G(kr,nil,nil,ku,nil,nil),
+              G(kr,ka1,ka2,ku,nil,nil),
+              G(kr,ka1,ka2,ku,xi,nil),
+              G(nil,nil,nil,ku,nil,t),
+              G(kr,nil,nil,ku,nil,t),
+              G(kr,ka1,ka2,ku,nil,t),
+              G(kr,ka1,ka2,ku,xi,t),
+              sig),
+    M_Acc(rid, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, xi),
+    !RPKey(rid, G(kr,nil,nil,nil,nil,nil), kr, tau, ctx),
+    !PkI(pkI) ]
+  --[ Eq(verify(sig,
+                <G(nil,nil,nil,ku,nil,t),
+                 G(kr,nil,nil,ku,nil,t),
+                 G(kr,ka1,ka2,ku,nil,t),
+                 G(kr,ka1,ka2,ku,xi,t)>, pkI), true),
+      Neq(xi, 'bot'),
+      SessAccept(rid, G(kr,nil,nil,nil,nil,nil), kr,
+                 G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, xi,
+                 G(nil,nil,nil,ku,nil,t),
+                 G(kr,nil,nil,ku,nil,t),
+                 G(kr,ka1,ka2,ku,nil,t),
+                 G(kr,ka1,ka2,ku,xi,t)) ]->
+  [ M_Acc(rid, G(kr,nil,nil,nil,nil,nil),
+          G(kr,ka1,ka2,nil,nil,nil), ka1, ka2, 'bot') ]
+
+/* ------------------------------------------------------------------ */
+/* Lemmas                                                             */
+
+/* Session no-replay and two-accept injectivity are proved in
+ * formal/tamarin/uppit_core_min.spthy (seeded account, one pair, two
+ * sessions) because their proof search does not terminate here.  See
+ * formal/tamarin/RESULTS_core.md. */
+
+/* ------------------------------------------------------------------ */
+
+lemma secrecy_ku:
+  "All uid ku #i.
+     SecretKU(uid, ku) @ i
+     & not (Ex #j. RevealKU(uid) @ j)
+     ==> not (Ex #k. K(ku) @ k)"
+
+lemma secrecy_kr:
+  "All rid kr #i.
+     SecretKR(rid, kr) @ i
+     & not (Ex #j. RevealKR(rid) @ j)
+     ==> not (Ex #k. K(kr) @ k)"
+
+/* 3. reg_auth */
+lemma reg_auth:
+  "All rid prid kr aid1 ka1 ka2 puidbar ppidbar ppaidbar #i.
+     RegAccept(rid, prid, kr, aid1, ka1, ka2,
+               puidbar, ppidbar, ppaidbar) @ i
+     ==>
+     (Ex uid ku ppid ppaid theta #j.
+        RegIssue(uid, G(nil,nil,nil,ku,nil,nil), ppid, ppaid, theta,
+                 puidbar, ppidbar, ppaidbar) @ j
+        & j < i
+        & ppid = G(kr,nil,nil,ku,nil,nil)
+        & ppaid = G(kr,ka1,ka2,ku,nil,nil)
+        & aid1 = G(kr,ka1,nil,nil,nil,nil)) "
+
+lemma reg_auth_uid_unique:
+  "All uid uid2 puid ppid ppaid theta u1 u2 p1 #i
+       ppid2 ppaid2 theta2 u3 u4 p3 #j.
+     RegIssue(uid, puid, ppid, ppaid, theta, u1, u2, p1) @ i
+     & RegIssue(uid2, puid, ppid2, ppaid2, theta2, u3, u4, p3) @ j
+     ==> uid = uid2"
+
+/* 4. session_binding */
+lemma session_binding:
+  "All rid prid kr aid ka1 ka2 xi puidbar ppidbar ppaidbar ppsidbar #i.
+     SessAccept(rid, prid, kr, aid, ka1, ka2, xi,
+                puidbar, ppidbar, ppaidbar, ppsidbar) @ i
+     ==>
+     (Ex uid ku ppid ppaid ppsid theta #j.
+        SessIssue(uid, G(nil,nil,nil,ku,nil,nil), ppid, ppaid, ppsid,
+                  theta, puidbar, ppidbar, ppaidbar, ppsidbar) @ j
+        & j < i
+        & ppid = G(kr,nil,nil,ku,nil,nil)
+        & ppaid = G(kr,ka1,ka2,ku,nil,nil)
+        & ppsid = G(kr,ka1,ka2,ku,xi,nil))
+     & (Ex aid1 ka1r ka2r uebr pebr paebr #r.
+          RegAccept(rid, prid, kr, aid1, ka1r, ka2r,
+                    uebr, pebr, paebr) @ r
+          & r < i
+          & aid = G(kr,ka1r,ka2r,nil,nil,nil)
+          & ka1 = ka1r
+          & ka2 = ka2r) "
+
+/* 5. unique_ppaid -- the paper's `ppaid notin M_UserAcc(ppid)` check:
+ * two distinct accounts in the same (puid,ppid) bucket never share a
+ * ppaid.
+ *
+ * The literal form "the same ppaid added twice implies the same event"
+ * (previously `no_duplicate_ppaid`) was vacuous in this model: every
+ * ppaid contains the fresh ka1 of its R1/R2 round and the fresh ka2, so
+ * two distinct registration events can never carry the same ppaid and
+ * the antecedent was unreachable (audit/A_TAMARIN.md, 376 steps, no
+ * trace).  The form below has a reachable antecedent; it is witnessed by
+ * `two_accounts_reachable`. */
+lemma unique_ppaid:
+  "All puid ppid p1 p2 #i #j.
+     AccAdd(puid, ppid, p1) @ i
+     & AccAdd(puid, ppid, p2) @ j
+     & not (#i = #j)
+     ==> not (p1 = p2)"
+
+/* Machine-checked non-vacuity witness, gated by check.sh: the two-account
+ * state, the '2' counter and two distinct AccAdd events are all reachable.
+ * This is what makes `unique_ppaid`, `counter_bound` and
+ * `account_invariant` meaningful rather than vacuous. */
+lemma two_accounts_reachable: exists-trace
+  "Ex uid puid ppid p1 p2 #i #j #k.
+     Counter(uid, puid, ppid, '2') @ k
+     & AccAdd(puid, ppid, p1) @ i
+     & AccAdd(puid, ppid, p2) @ j
+     & not (#i = #j)"
+
+lemma counter_bound:
+  "All uid puid ppid c #i.
+     Counter(uid, puid, ppid, c) @ i
+     ==> c = '1' | c = '2'"
+
+lemma counter_acc_sync:
+  "All puid ppid ppaid #j.
+     AccAdd(puid, ppid, ppaid) @ j
+     ==> (Ex uid c #i. Counter(uid, puid, ppid, c) @ i & #i = #j)"
+
+lemma account_invariant:
+  "All uid puid ppid #i.
+     Counter(uid, puid, ppid, '2') @ i
+     ==> (Ex p1 p2 #j1 #j2.
+            AccAdd(puid, ppid, p1) @ j1
+            & AccAdd(puid, ppid, p2) @ j2
+            & not (#j1 = #j2)
+            & j1 < i
+            & (j2 < i | #j2 = #i))"
+
+lemma account_invariant_one:
+  "All uid puid ppid #i.
+     Counter(uid, puid, ppid, '1') @ i
+     ==> (Ex p1 #j1. AccAdd(puid, ppid, p1) @ j1 & (j1 < i | #j1 = #i))"
+
+end

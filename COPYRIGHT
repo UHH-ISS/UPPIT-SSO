@@ -1,0 +1,26 @@
+UPPIT: Unlinkable Single Sign-On with Pairwise Pseudonyms and Threshold Support
+
+Copyright (C) 2024-2026 Kevin Röbert
+
+The original UPPIT code and accompanying materials in this repository are
+licensed under the GNU Lesser General Public License, version 3.0 only
+(LGPL-3.0-only).
+
+You may redistribute and/or modify those materials under the terms of
+version 3 of the GNU Lesser General Public License as published by the
+Free Software Foundation.
+
+Those materials are distributed in the hope that they will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Lesser General Public License for more details.
+
+The GNU Lesser General Public License is provided in LICENSE. The GNU
+General Public License, which supplements and forms part of that license,
+is provided in LICENSE.GPL-3.0.
+
+Third-party components, including Git submodules, are not relicensed by
+this notice. Their original copyright notices and licenses apply. Related-
+work licenses and source revisions are documented in UPSTREAMS.md.
+
+SPDX-License-Identifier: LGPL-3.0-only

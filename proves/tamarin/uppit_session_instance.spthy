@@ -1,0 +1,94 @@
+/* UPPIT S3--S6, one already registered account of a malicious user.
+   The instance and step are authenticated delivery metadata (main.tex,
+   Assumptions). Neither is added to the signed four-element payload.
+   The RP accepts a candidate from the network. The forwarding assumption
+   below specifies the scope of instance binding for an issued response.
+   Ordinary replay attempts remain possible on the public channel. */
+theory uppit_session_instance
+begin
+builtins: signing
+functions: mask/2
+
+restriction equality:
+  "All x y #i. Eq(x,y) @ i ==> x = y"
+
+restriction one_setup:
+  "All #i #j. Setup() @ i & Setup() @ j ==> #i = #j"
+
+/* Ideal binding of a forwarded, already issued S4 object to its instance.
+   This constrains the delivery layer, not the result of VerifyRP.
+   An object not issued by the IdP is still a possible candidate. */
+restriction forwarded_instance:
+  "All old current m sig #i #j.
+     Issued(old,m,sig) @ i & Delivered(current,m,sig) @ j & i < j
+     ==> (Ex #k. Issued(current,m,sig) @ k & k < j)"
+
+rule Setup:
+  [ Fr(~pu), Fr(~p), Fr(~a), Fr(~aid), Fr(~sk) ]
+  --[ Setup() ]->
+  [ !SigningAccount(~pu,~p,~a,~aid,~sk), !Verifier(~aid,pk(~sk)),
+    Out(<~p,~a,~aid,pk(~sk)>), !Registered(~aid) ]
+
+rule Start:
+  [ !Registered(aid), Fr(~instance), Fr(~sid) ]
+  --[ Start(~instance,aid) ]->
+  [ RequestStep(~instance,aid), ReplyStep(~instance,aid),
+    Out(<~instance,~sid>) ]
+
+rule ReceiveRequest:
+  [ RequestStep(n,aid), In(<n,p,a,s>) ]
+  --[ RequestAccepted(n,p,a,s) ]->
+  [ Request(n,aid,p,a,s) ]
+
+rule Issue:
+  let msg = <mask(pu,~t),mask(p,~t),mask(a,~t),mask(s,~t)>
+      sig = sign(msg,sk)
+  in
+  [ Request(n,aid,p,a,s), !SigningAccount(pu,p,a,aid,sk), Fr(~t) ]
+  --[ Issued(n,msg,sig), Recorded(n,aid,p,a,s) ]->
+  [ Out(msg), Out(sig) ]
+
+rule DeliverResponse:
+  [ ReplyStep(n,aid), In(<n,m,sig>) ]
+  --[ Delivered(n,m,sig) ]->
+  [ Candidate(n,aid,m,sig) ]
+
+rule VerifyRP:
+  /* This trace projection omits the three RP equations, allowing extra
+     candidates through. SessionThreshold.ec proves their algebraic effect. */
+  [ Candidate(n,aid,msg,sig), !Verifier(aid,vk) ]
+  --[ Eq(verify(sig,msg,vk),true),
+      Accepted(n,aid,msg,sig) ]->
+  [ ]
+
+lemma request_once:
+  "All n p a s q b v #i #j.
+     RequestAccepted(n,p,a,s) @ i & RequestAccepted(n,q,b,v) @ j ==> #i = #j"
+
+lemma response_once:
+  "All n m sig m2 sig2 #i #j.
+     Delivered(n,m,sig) @ i & Delivered(n,m2,sig2) @ j ==> #i = #j"
+
+lemma signature_source [reuse]:
+  "All n aid m sig #i. Accepted(n,aid,m,sig) @ i ==>
+    (Ex old #j. Issued(old,m,sig) @ j & j < i)"
+
+lemma accepted_current_issuance:
+  "All n aid m sig #i. Accepted(n,aid,m,sig) @ i ==>
+     (Ex p a s #j. Issued(n,m,sig) @ j & Recorded(n,aid,p,a,s) @ j
+      & j < i)"
+
+lemma accepted_origin:
+  "All n aid m sig #i. Accepted(n,aid,m,sig) @ i ==>
+     (Ex p a s #r #j #d. RequestAccepted(n,p,a,s) @ r
+      & Recorded(n,aid,p,a,s) @ j & Issued(n,m,sig) @ j
+      & Delivered(n,m,sig) @ d & r < j & j < d & d < i)"
+
+lemma acceptance_once:
+  "All n aid m sig m2 sig2 #i #j.
+     Accepted(n,aid,m,sig) @ i & Accepted(n,aid,m2,sig2) @ j ==> #i = #j"
+
+lemma two_sessions: exists-trace
+  "Ex n n2 aid m m2 sig sig2 #i #j. Accepted(n,aid,m,sig) @ i
+   & Accepted(n2,aid,m2,sig2) @ j & not(n = n2) & (Ex #k. Start(n2,aid) @ k & i < k & k < j)"
+end

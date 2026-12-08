@@ -1,0 +1,20 @@
+\begin{table}[h]
+\centering
+\caption{Mean computation times for SSO across RP, User, and IdP. Normalized values use Our Work as baseline.}
+\label{tab:normalized_sso_results}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{2}{c}{RP} & \multicolumn{2}{c}{User} & \multicolumn{2}{c}{IdP} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+\textbf{Approach} & [ms] & norm. & [ms] & norm. & [ms] & norm. \\
+\midrule
+OIDC~\cite{sakimura2014openid} & \textbf{0.02} & 0.01 & n/a & n/a & \textbf{0.70} & 0.31 \\
+PPOIDC~\cite{hammann2020privacy} & 0.02 & 0.01 & 1133.00 & $1.8 \cdot 10^3$ & 2.67 & 1.18 \\
+UPPRESSO~\cite{guo2021uppresso} & 0.40 & 0.16 & \textbf{0.21} & 0.33 & 0.92 & 0.41 \\
+AIF-ZKP~\cite{kroschewski2023save} & 3.38 & 1.34 & 0.89 & 1.37 & 4.67 & 2.07 \\
+OPPID~\cite{kroschewski2024oppid} & 4.05 & 1.61 & 1.56 & 2.41 & 5.04 & 2.23 \\
+\midrule
+\textit{Our Work} & 2.52 & 1.00 & 0.65 & 1.00 & 2.25 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,86 @@
+networks:
+  app-network:
+
+services:
+  idp-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: 'idp-db'
+      POSTGRES_USER: 'idp'
+      POSTGRES_PASSWORD: 'idp-pwd'
+    ports:
+      - "5432:5432"
+    volumes:
+      - idp_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  uppit-idp:
+    build:
+      context: .
+      dockerfile: identity-provider/Dockerfile
+    environment:
+      - DATABASE_URL=postgres://idp:idp-pwd@idp-db:5432/idp-db
+      - RUST_LOG=info
+    ports:
+      - "8080:8080"
+    volumes:
+      - uppit_idp_data:/app/data
+    depends_on:
+      - idp-db
+    networks:
+      - app-network
+
+  rp-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: 'rp-db'
+      POSTGRES_USER: 'rp'
+      POSTGRES_PASSWORD: 'rp-pwd'
+    ports:
+      - "5433:5432"
+    volumes:
+      - rp_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  uppit-rp:
+    build:
+      context: .
+      dockerfile: relying-party/Dockerfile
+    environment:
+      - DATABASE_URL=postgres://rp:rp-pwd@rp-db:5432/rp-db
+      - RUST_LOG=info
+      - THRESHOLD=3
+      - IDP_ENDPOINT=uppit-idp:8080
+    ports:
+      - "8081:8081"
+    volumes:
+      - uppit_rp_data:/app/data
+    depends_on:
+      - rp-db
+      - uppit-idp
+    networks:
+      - app-network
+
+  user:
+    build:
+      context: .
+      dockerfile: user/Dockerfile
+    depends_on:
+      - uppit-idp
+      - uppit-rp
+    environment:
+      - IDP_ENDPOINT=uppit-idp:8080
+      - RP_ENDPOINT=uppit-rp:8081
+    volumes:
+      - uppit_user_data:/app
+    networks:
+      - app-network
+
+volumes:
+  idp_data:
+  rp_data:
+  uppit_idp_data:
+  uppit_rp_data:
+  uppit_user_data:

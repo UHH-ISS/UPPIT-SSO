@@ -1,0 +1,12 @@
+theory smoke
+begin
+
+builtins: hashing
+
+rule Create:
+  [ Fr(~x) ] --> [ Out(h(~x)) ]
+
+lemma secret_x:
+  "All x #i. Secret(x) @ i ==> not (Ex #j. K(x) @ j)"
+
+end
